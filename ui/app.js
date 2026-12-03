@@ -43,6 +43,12 @@ export function mountBiandanApp(host, options = {}) {
   const listHost = root.querySelector('.bd-lists__items');
   const feedback = root.querySelector('.bd-feedback');
   const editor = root.querySelector('.bd-editor');
+  const searchOverlay = doc.createElement('div');
+  searchOverlay.className = 'bd-search';
+  searchOverlay.hidden = true;
+  searchOverlay.innerHTML = `<div class="bd-search__panel" role="dialog" aria-modal="true" aria-label="搜索待办"><header class="bd-search__head"><span class="bd-search__icon">${icon('search')}</span><input class="bd-search__input" type="search" placeholder="搜索任务、子任务、附件、备注…" aria-label="搜索待办" autocomplete="off" spellcheck="false"><button type="button" class="bd-search__close" data-action="close-search" aria-label="关闭搜索">${icon('close')}</button></header><div class="bd-search__results" data-search-results></div><footer class="bd-search__foot"><span data-search-count></span><span class="bd-search__hint">Esc 关闭 · 回车打开首个结果</span></footer></div>`;
+  searchOverlay.addEventListener('click', event => { if (event.target === searchOverlay) closeSearch(); });
+  root.appendChild(searchOverlay);
   const adaptive=mountAdaptiveShell(root,host,{...options,onModeChange:()=>{if(ready)render();}});
   const authorization=mountAuthorizationPrompt(root,{...options,onConnected:()=>refresh(),onError:()=>notify('授权尚未完成，请重新打开授权页后重试。',true)});
   let snapshot = emptySnapshot(), ready = false, disposed = false, loading = false, stale = false, syncing=false,viewUpdatePending=false;
@@ -196,7 +202,7 @@ export function mountBiandanApp(host, options = {}) {
     root.querySelector('.bd-source').dataset.stale = String(stale);
   }
   function renderNavigation() {
-    reconcileHTML(root.querySelector('nav'),navigation.map(([key,label,glyph]) => `<button data-view="${key}" aria-current="${view===key?'page':'false'}">${icon(glyph)}<span>${label}</span>${view===key?'<span class="bd-nav__mark"></span>':''}</button>`).join(''));
+    reconcileHTML(root.querySelector('nav'),navigation.map(([key,label,glyph]) => `<button data-view="${key}" aria-current="${view===key?'page':'false'}">${icon(glyph)}<span>${label}</span>${view===key?'<span class="bd-nav__mark"></span>':''}</button>`).join('')+`<button data-action="open-search" aria-haspopup="dialog">${icon('search')}<span>搜索</span></button>`);
     const specials = [['all','全部待办','folder'],['unclassified','未分类','folder'],['favorite','我的收藏','star'],['important','重要待办','important']];
     const lists = (snapshot.lists || []).map(record => attrs(record)).sort((a,b) => Number(a.favoritesColor || 0)-Number(b.favoritesColor || 0));
     reconcileHTML(listHost,`<div class="bd-list-group">${specials.map(([key,label,glyph]) => `<button data-list="${key}" aria-pressed="${listFilter===key}">${icon(glyph)}<span>${label}</span></button>`).join('')}</div><div class="bd-list-group">${lists.filter(list => Number(list.id3)>1).map(list => `<div class="bd-list-row" data-list-row="${escape(id(list.id3))}"><button data-list="${escape(id(list.id3))}" aria-pressed="${listFilter===id(list.id3)}"><span class="bd-list-color" style="--bd-list-color:${listColor(list.favoritesColor)}">${icon('folder')}</span><span>${escape(list.favoritesName || '未命名清单')}</span></button><button class="bd-list-edit" data-action="edit-list" data-list-id="${escape(id(list.id3))}" aria-label="编辑待办单：${escape(list.favoritesName||'未命名清单')}" title="编辑待办单">${icon('more')}</button></div>`).join('')}${ready?`<button data-action="new-list">${icon('plus')}<span>添加待办单</span></button>`:''}</div>`);
@@ -291,6 +297,116 @@ export function mountBiandanApp(host, options = {}) {
     const state=timer.save,locked=focusRecordLocked(),blocked=writeBusy||viewUpdatePending;
     const messages={queued:'倒计时已结束，等待当前操作完成后自动保存。',saving:'正在保存本次专注，请稍候。',saved:'本次专注已保存到便单。',error:'自动保存失败，本次记录已保留，请手动重试。',unknown:'保存结果待核查，本次记录已保留。请先刷新核对，再重试核查同一条记录。'};
     return `<section class="bd-focus"><p class="bd-quiet">把注意力，交给眼前这一件事</p><div class="bd-focus__dial"><span data-focus-label>${timer.running?'正在专注':timer.remaining<=0?'本次专注已结束':timer.elapsed?'休息一下，随时继续':'准备开始'}</span><strong data-focus-time>${formatTime(timer.remaining)}</strong><span>专注时间</span></div><div class="bd-focus__actions"><button class="bd-primary" data-action="focus-toggle" ${locked||blocked?'disabled':''}>${icon(timer.running?'pause':'play')}${timer.running?'暂停专注':'开始专注'}</button><button data-action="focus-reset" ${locked||blocked?'disabled':''}>重置</button></div><div class="bd-focus__settings"><label>专注时长<span><input type="number" name="focus-minutes" min="1" max="180" value="${timer.minutes}" ${timer.running||locked||blocked?'disabled':''}>分钟</span></label><label>关联待办<select name="focus-related" ${timer.running||locked||blocked?'disabled':''}><option value="">不关联待办</option>${items.filter(item=>!item.done&&!item.stateLocked).map(item=>`<option value="${escape(item.id)}" ${timer.related===item.id?'selected':''}>${escape(item.title)}</option>`).join('')}</select></label></div><div class="bd-focus__save"><p data-focus-save-status="${state?.status||'idle'}" role="status">${messages[state?.status]||'倒计时结束后自动保存。暂停时也可手动保存已完成的专注。'}${state?.error?` ${escape(state.error)}`:''}</p><button data-action="focus-save" ${timer.running||timer.elapsed<60||timer.saved||blocked||!ready||state?.accountBlocked||['queued','saving'].includes(state?.status)?'disabled':''}>${timer.saved?'已保存':state?.accountBlocked?'账号已变更，禁止重发':state?.status==='unknown'?'重试核查本次记录':state?.status==='error'?'重试保存本次记录':'保存本次专注'}</button></div></section>`;
+  }
+  let searchReturnFocus=null;
+  function openSearch(){
+    if(disposed||!searchOverlay)return;
+    if(!ready){notify('连接便单后即可搜索待办。',true);return;}
+    searchReturnFocus=doc.activeElement;
+    adaptive.closeDrawer(false);
+    const input=searchOverlay.querySelector('.bd-search__input');
+    if(input)input.value='';
+    renderSearchResults('');
+    searchOverlay.hidden=false;
+    root.classList.add('bd-app--search-open');
+    win.setTimeout(()=>searchOverlay.querySelector('.bd-search__input')?.focus(),0);
+  }
+  function closeSearch(){
+    if(!searchOverlay||searchOverlay.hidden)return;
+    searchOverlay.hidden=true;
+    root.classList.remove('bd-app--search-open');
+    if(searchReturnFocus?.isConnected)searchReturnFocus.focus();
+    searchReturnFocus=null;
+  }
+  function searchListName(task){
+    const target=id(task.id3),list=(snapshot.lists||[]).map(attrs).find(record=>id(record.id3)===target);
+    if(list?.favoritesName)return list.favoritesName;
+    return Number(task.id3||1)<=1?'未分类':'';
+  }
+  function searchSnippetAround(text,query){
+    const flat=String(text==null?'':text).replace(/\s+/g,' ').trim();
+    const q=String(query||'').toLowerCase();
+    const idx=q?flat.toLowerCase().indexOf(q):-1;
+    if(idx<0)return flat.length>96?flat.slice(0,96)+'…':flat;
+    const start=Math.max(0,idx-28),end=Math.min(flat.length,idx+q.length+44);
+    return (start>0?'…':'')+flat.slice(start,end)+(end<flat.length?'…':'');
+  }
+  function searchMark(text,query){
+    const raw=String(text==null?'':text),q=String(query||'');
+    if(!q)return escape(raw);
+    const lower=raw.toLowerCase(),ql=q.toLowerCase();
+    let i=0,out='',idx=lower.indexOf(ql,0);
+    if(idx<0)return escape(raw);
+    while(idx>=0){out+=escape(raw.slice(i,idx))+'<mark>'+escape(raw.slice(idx,idx+ql.length))+'</mark>';i=idx+ql.length;idx=lower.indexOf(ql,i);}
+    return out+escape(raw.slice(i));
+  }
+  function searchRepEntry(list){
+    const score=entry=>{const start=normalizeDate(entry.instance.startTime)||normalizeDate(entry.task.startTime);const diff=start?Math.abs(Math.round((new Date(start+'T12:00:00')-new Date(today()+'T12:00:00'))/86400000)):900;return (entry.done?1000:0)+diff;};
+    return list.slice().sort((a,b)=>score(a)-score(b))[0];
+  }
+  function buildSearchGroups(query){
+    const q=String(query||'').trim().toLowerCase();
+    if(!q)return [];
+    const groups=new Map();
+    for(const item of entries()){
+      if(item.abandoned)continue;
+      const key=id(item.task.id1)||('t:'+String(item.title));
+      let group=groups.get(key);
+      if(!group){group={task:item.task,entries:[]};groups.set(key,group);}
+      group.entries.push(item);
+    }
+    const results=[];
+    for(const group of groups.values()){
+      const matches=[];
+      const title=String(group.task.taskTitle||'');
+      if(title.toLowerCase().includes(q))matches.push({type:'task',label:'任务',text:title});
+      const remark=remarkOf(group.task);
+      if(remark&&remark.toLowerCase().includes(q))matches.push({type:'note',label:'备注',text:searchSnippetAround(remark,q)});
+      try{
+        const subs=inspectSubtasks(group.task,group.entries[0].instance).subtasks||[];
+        for(const sub of subs){const t=String(sub||'');if(t&&t.toLowerCase().includes(q))matches.push({type:'subtask',label:'子任务',text:t});}
+      }catch{}
+      try{
+        const managed=parseManagedAttachments(decodeContent(group.task.taskContent).remark),list=managed.invalid?[]:managed.attachments;
+        for(const att of list){const name=String(att?.name||'');if(name&&name.toLowerCase().includes(q))matches.push({type:'attachment',label:'附件',text:name});}
+      }catch{}
+      if(!matches.length)continue;
+      results.push({task:group.task,rep:searchRepEntry(group.entries),matches});
+    }
+    results.sort((a,b)=>{const at=a.matches.some(m=>m.type==='task')?0:1,bt=b.matches.some(m=>m.type==='task')?0:1;return at-bt||String(a.task.taskTitle||'').localeCompare(String(b.task.taskTitle||''));});
+    return results;
+  }
+  function renderSearchResults(query){
+    if(!searchOverlay)return;
+    const box=searchOverlay.querySelector('[data-search-results]'),countEl=searchOverlay.querySelector('[data-search-count]');
+    const q=String(query||'').trim();
+    if(!q){box.innerHTML='<p class="bd-search__empty">输入关键词，搜索任务、子任务、附件与备注。</p>';if(countEl)countEl.textContent='';return;}
+    const results=buildSearchGroups(q);
+    if(!results.length){box.innerHTML=`<p class="bd-search__empty">没有找到与「${escape(q)}」相关的内容。</p>`;if(countEl)countEl.textContent='无结果';return;}
+    if(countEl)countEl.textContent=`${results.length} 个待办`;
+    box.innerHTML=results.map(result=>{
+      const matches=result.matches.slice(0,8).map(match=>`<span class="bd-search__match bd-search__match--${match.type}"><b>${match.label}</b><span>${searchMark(match.text,q)}</span></span>`).join('');
+      const more=result.matches.length>8?`<span class="bd-search__more">还有 ${result.matches.length-8} 处匹配</span>`:'';
+      return `<button type="button" class="bd-search__result" data-action="search-jump" data-id="${escape(result.rep.id)}"><span class="bd-search__result-head"><span class="bd-search__result-title">${searchMark(result.task.taskTitle||'未命名待办',q)}</span><span class="bd-search__result-list">${escape(searchListName(result.task))}</span></span><span class="bd-search__matches">${matches}${more}</span></button>`;
+    }).join('');
+  }
+  function jumpToOccurrence(entryId){
+    closeSearch();
+    if(disposed)return;
+    const item=entries().find(entry=>entry.id===entryId);
+    if(!item){notify('未找到该待办的执行实例，请刷新后重试。',true);return;}
+    listFilter='all';statusFilter='all';
+    if(view!=='all')view='all';
+    render();
+    const card=[...root.querySelectorAll('[data-occurrence]')].find(node=>node.dataset.occurrence===entryId);
+    if(card){
+      const details=card.closest('details');if(details&&!details.open)details.open=true;
+      card.scrollIntoView({block:'center',behavior:'smooth'});
+      card.classList.add('bd-task--flash');
+      win.setTimeout(()=>{card.classList.remove('bd-task--flash');},1700);
+    }else{
+      openEditor('task',item);
+    }
   }
   function formatTime(seconds) {const value=Math.max(0,Math.ceil(seconds));return `${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`;}
   function render() {
@@ -792,6 +908,9 @@ export function mountBiandanApp(host, options = {}) {
     if(button.dataset.list){if(!leaveBatchPreview())return;clearBatchSelection();listFilter=button.dataset.list;adaptive.closeDrawer();render();return;}
     if(button.dataset.date){selectedDate=button.dataset.date;month=selectedDate.slice(0,7);render();return;}
     const action=button.dataset.action;
+    if(action==='open-search'){openSearch();return;}
+    if(action==='close-search'){closeSearch();return;}
+    if(action==='search-jump'){jumpToOccurrence(button.dataset.id);return;}
     if(action==='strip-time'){const box=button.closest('[data-time-hint]'),f=button.closest('form'),titleInput=f?.querySelector('[name="title"]');if(box&&titleInput){titleInput.value=box.dataset.cleanTitle||titleInput.value;autoFillFromTitle(titleInput);titleInput.focus();}return;}
     if((writeBusy||viewUpdatePending||seriesPreview)&&['new-task','new-list','edit-task','edit-list','delete-task','delete-list','complete','complete-subplan','move-task','add-subplan','remove-subplan'].includes(action)||writeBusy&&['close-editor','refresh'].includes(action))return;
     if(writeBusy&&action?.startsWith('focus-'))return;
@@ -912,6 +1031,7 @@ export function mountBiandanApp(host, options = {}) {
   }
   function input(event) {
     activity();
+    if(event.target.classList?.contains('bd-search__input')){renderSearchResults(event.target.value);return;}
     if(seriesPreview&&!writeBusy&&editor.contains(event.target)){cancelSeriesPreview();notify('草稿已变化，请重新预览整个系列。',true);}
     if(editor.contains(event.target))editorDirty=true;
     if(event.target.name==='subplan-name'&&subplanDraft?.canEdit){const item=subplanDraft.items.find(item=>item.key===event.target.dataset.subplanKey);if(item)item.title=event.target.value;subplanError('');}
@@ -921,6 +1041,10 @@ export function mountBiandanApp(host, options = {}) {
   function keydown(event) {
     activity();
     if(adaptive.keydown(event))return;
+    if(!searchOverlay.hidden){
+      if(event.key==='Escape'){event.preventDefault();closeSearch();return;}
+      if(event.key==='Enter'&&event.target.classList?.contains('bd-search__input')){const first=searchOverlay.querySelector('.bd-search__result');if(first){event.preventDefault();jumpToOccurrence(first.dataset.id);}return;}
+    }
     if(recoveryState){
       if(event.key==='Escape'){event.preventDefault();closeSeriesRecovery();return;}
       if(event.key==='Tab'){

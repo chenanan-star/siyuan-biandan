@@ -6,6 +6,7 @@ const paths = {
   habit:'<path d="M10 3a7 7 0 1 0 7 7M10 1v4m-2-2h4m-5 7 2 2 5-5"/>',
   timer:'<circle cx="10" cy="11" r="7"/><path d="M8 1h4m-2 3v3m0 4 3-3m2-4 2-2"/>',
   recent:'<path d="M3.2 10a6.8 6.8 0 1 0 2-4.9"/><path d="M3 3v4h4"/><path d="M10 6.5V10l2.6 1.6"/>',
+  search:'<circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/>',
   folder:'<path d="M2 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/>',
   star:'<path d="m10 2 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8Z"/>',
   important:'<circle cx="10" cy="10" r="8"/><path d="M10 5v6m0 3h.01"/>',
