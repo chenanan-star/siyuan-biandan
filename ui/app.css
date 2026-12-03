@@ -614,3 +614,10 @@
 .bd-app--mobile .bd-search {padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));align-items:stretch;}
 .bd-app--mobile .bd-search__panel {width:100%;max-height:100%;border-radius:16px;}
 .bd-app--mobile .bd-search__result {min-height:44px;}
+
+/* 已过期高亮 */
+.bd-overdue {font-size:11px;font-weight:600;color:var(--bd-festival);}
+.bd-task--overdue {box-shadow:inset 3px 0 0 var(--bd-festival);}
+.bd-task--overdue .bd-task__title {color:var(--bd-festival);}
+.bd-task-group--overdue>header h2 {color:var(--bd-festival);}
+.bd-task-group--overdue>header h2 span {color:var(--bd-festival);}

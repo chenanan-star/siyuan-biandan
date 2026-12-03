@@ -221,9 +221,10 @@ export function mountBiandanApp(host, options = {}) {
     const clock=instance.validStartTime||task.validStartTime||'';
     const time = dated ? `${start||'日期未设置'} ${clock==='00:00:00'?'全天':String(clock).slice(0,5)}` : '未安排日期';
     const urgency = Number(task.isImportant)===1 && Number(task.isUrgency)===1;
+    const overdue = itemOverdue(item);
     const content=remarkOf(task), draggable=view==='quadrant';
     const completeControl=item.stateLocked?`<span class="bd-task__state-unknown" aria-label="完成状态待核查">${icon('important')}</span>`:batchMode&&view==='all'?`<button class="bd-task__select" data-action="batch-select" data-id="${escape(item.id)}" aria-label="选择待办：${escape(item.title)}" aria-pressed="${batchSelection.has(item.id)}">${batchSelection.has(item.id)?icon('check'):''}</button>`:`<button class="bd-task__check" data-action="complete" data-id="${escape(item.id)}" aria-label="${item.done?'撤销完成':'完成'}：${escape(item.title)}" aria-pressed="${item.done}" ${writeBusy?'disabled':''}>${item.done?icon('check'):''}</button>`;
-    return `<article class="bd-task ${item.done&&!item.stateLocked?'bd-task--done':''} ${batchMode&&view==='all'&&batchSelection.has(item.id)?'bd-task--selected':''}" data-occurrence="${escape(item.id)}" ${draggable?`draggable="${!writeBusy&&!adaptive.touchOnly()}"`:''}>${draggable?`<button class="bd-task__drag" data-action="move-task" data-id="${escape(item.id)}" aria-label="移动待办：${escape(item.title)}" title="${adaptive.touchOnly()?'点击后选择象限':'拖到另一象限；也可点击后选择象限'}">${icon('grip')}</button>`:''}${completeControl}<div class="bd-task__content"><button class="bd-task__title" data-action="edit-task" data-id="${escape(item.id)}" title="编辑待办">${escape(item.title)}</button><div class="bd-task__meta">${urgency?'<span class="bd-urgent">重要且紧急</span>':Number(task.isImportant)===1?'<span class="bd-important">重要</span>':''}${Number(task.isCollectible)===1?`<span title="已收藏">${icon('star')}</span>`:''}<span>${escape(time)}</span></div>${content?`<div class="bd-task__note bd-markdown">${renderSafeMarkdown(doc,content,options.renderMarkdown)}</div>`:''}${taskAttachments(item)}${cardSubplans(item)}</div><div class="bd-task__actions"><button data-action="edit-task" data-id="${escape(item.id)}" aria-label="编辑待办：${escape(item.title)}" title="编辑">${icon('edit')}</button><button data-action="delete-task" data-id="${escape(item.id)}" aria-label="删除待办：${escape(item.title)}" title="删除">${icon('trash')}</button></div></article>`;
+    return `<article class="bd-task ${item.done&&!item.stateLocked?'bd-task--done':''} ${overdue?'bd-task--overdue':''} ${batchMode&&view==='all'&&batchSelection.has(item.id)?'bd-task--selected':''}" data-occurrence="${escape(item.id)}" ${draggable?`draggable="${!writeBusy&&!adaptive.touchOnly()}"`:''}>${draggable?`<button class="bd-task__drag" data-action="move-task" data-id="${escape(item.id)}" aria-label="移动待办：${escape(item.title)}" title="${adaptive.touchOnly()?'点击后选择象限':'拖到另一象限；也可点击后选择象限'}">${icon('grip')}</button>`:''}${completeControl}<div class="bd-task__content"><button class="bd-task__title" data-action="edit-task" data-id="${escape(item.id)}" title="编辑待办">${escape(item.title)}</button><div class="bd-task__meta">${urgency?'<span class="bd-urgent">重要且紧急</span>':Number(task.isImportant)===1?'<span class="bd-important">重要</span>':''}${overdue?'<span class="bd-overdue">已过期</span>':''}${Number(task.isCollectible)===1?`<span title="已收藏">${icon('star')}</span>`:''}<span>${escape(time)}</span></div>${content?`<div class="bd-task__note bd-markdown">${renderSafeMarkdown(doc,content,options.renderMarkdown)}</div>`:''}${taskAttachments(item)}${cardSubplans(item)}</div><div class="bd-task__actions"><button data-action="edit-task" data-id="${escape(item.id)}" aria-label="编辑待办：${escape(item.title)}" title="编辑">${icon('edit')}</button><button data-action="delete-task" data-id="${escape(item.id)}" aria-label="删除待办：${escape(item.title)}" title="删除">${icon('trash')}</button></div></article>`;
   }
   function subplanState(item) {
     const state=inspectSubtasks(item.task,item.instance);
@@ -257,23 +258,46 @@ export function mountBiandanApp(host, options = {}) {
   }
   function daily(items) {
     const chosen = items.filter(item => onDate(item,today()));
+    const chosenIds=new Set(chosen.map(item=>item.id));
+    const overdue=items.filter(item=>itemOverdue(item)&&!chosenIds.has(item.id)).sort((a,b)=>taskStartsAt(a).localeCompare(taskStartsAt(b)));
     const known=chosen.filter(item=>!item.stateLocked),unknown=chosen.length-known.length,done=known.filter(item=>item.done).length,pending=known.length-done,allUnknown=unknown&&!known.length;
-    return `<div class="bd-day-brief"><div><p>今天，按自己的节奏来</p><h2>${allUnknown?'正在核查今日完成状态':pending ? `${pending} 件事，逐一完成` : known.length ? '今天的安排，已完成' : '留一点空白，给今天'}</h2><span>${allUnknown?'待核查记录未计入完成进度':known.length?`已完成 ${done} / ${known.length} 项`:'可以从一件小事开始'}</span></div><div class="bd-day-completion" aria-label="${allUnknown?'完成状态待核查':`完成率 ${known.length?Math.round(done/known.length*100):0}%`}"><span>${allUnknown?'—':`${known.length?Math.round(done/known.length*100):0}<small>%</small>`}</span><span>${allUnknown?'待核查':'完成进度'}</span></div></div>${unknown?'<p class="bd-quiet bd-day-undated">部分系列执行状态待核查，未计入完成进度。</p>':''}${items.some(item=>Number(item.task.haveNoTime)===1)?'<p class="bd-quiet bd-day-undated">未安排日期的待办不计入今日，可在全部待办安排日期。</p>':''}${taskGroups(chosen)}`;
+    const overdueSection=overdue.length?`<section class="bd-task-group bd-task-group--overdue"><header><h2>已过期 <span>${overdue.length}</span></h2></header>${overdue.map(taskRow).join('')}</section>`:'';
+    return `<div class="bd-day-brief"><div><p>今天，按自己的节奏来</p><h2>${allUnknown?'正在核查今日完成状态':pending ? `${pending} 件事，逐一完成` : known.length ? '今天的安排，已完成' : '留一点空白，给今天'}</h2><span>${allUnknown?'待核查记录未计入完成进度':known.length?`已完成 ${done} / ${known.length} 项`:'可以从一件小事开始'}</span></div><div class="bd-day-completion" aria-label="${allUnknown?'完成状态待核查':`完成率 ${known.length?Math.round(done/known.length*100):0}%`}"><span>${allUnknown?'—':`${known.length?Math.round(done/known.length*100):0}<small>%</small>`}</span><span>${allUnknown?'待核查':'完成进度'}</span></div></div>${unknown?'<p class="bd-quiet bd-day-undated">部分系列执行状态待核查，未计入完成进度。</p>':''}${items.some(item=>Number(item.task.haveNoTime)===1)?'<p class="bd-quiet bd-day-undated">未安排日期的待办不计入今日，可在全部待办安排日期。</p>':''}${overdueSection}${taskGroups(chosen)}`;
   }
   function recentDays(){
     const base=new Date(today()+'T12:00:00'),days=[];
-    for(let i=6;i>=0;i--){const d=new Date(base);d.setDate(base.getDate()-i);days.push(dateText(d));}
+    for(let i=0;i<7;i++){const d=new Date(base);d.setDate(base.getDate()+i);days.push(dateText(d));}
     return days;
   }
   function shortMonthDay(key){const parts=String(key).split('-');return parts.length===3?`${Number(parts[1])}月${Number(parts[2])}日`:String(key);}
   function taskStartsAt(item){const date=normalizeDate(item.instance.startTime)||normalizeDate(item.task.startTime)||'';const time=item.instance.validStartTime||item.task.validStartTime||'';return `${date} ${time}`;}
+  function itemOverdue(item){
+    if(!item||item.done||item.abandoned||item.stateLocked)return false;
+    const task=item.task;
+    if(Number(task.haveNoTime)===1)return false;
+    const start=normalizeDate(item.instance.startTime)||normalizeDate(task.startTime);
+    const end=normalizeDate(item.instance.endTime)||normalizeDate(task.endTime)||start;
+    if(!end)return false;
+    const todayKey=today();
+    if(end<todayKey)return true;
+    if(end>todayKey)return false;
+    if(start&&start<todayKey)return false;
+    const clock=item.instance.validStartTime||task.validStartTime||'';
+    if(!clock||clock==='00:00:00')return false;
+    const now=new Date(),pad=value=>String(value).padStart(2,'0');
+    return clock<`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  }
   function weekView(items){
     const days=recentDays();
-    const chosen=items.filter(item=>Number(item.task.haveNoTime)!==1&&days.some(key=>onDate(item,key)))
+    const windowed=items.filter(item=>Number(item.task.haveNoTime)!==1&&days.some(key=>onDate(item,key)))
       .sort((a,b)=>taskStartsAt(a).localeCompare(taskStartsAt(b)));
-    const known=chosen.filter(item=>!item.stateLocked),unknown=chosen.length-known.length,done=known.filter(item=>item.done).length,pending=known.length-done,allUnknown=unknown&&!known.length;
+    const overdue=items.filter(item=>itemOverdue(item)).sort((a,b)=>taskStartsAt(a).localeCompare(taskStartsAt(b)));
+    const overdueIds=new Set(overdue.map(item=>item.id));
+    const chosen=windowed.filter(item=>!overdueIds.has(item.id));
+    const known=windowed.filter(item=>!item.stateLocked),unknown=windowed.length-known.length,done=known.filter(item=>item.done).length,pending=known.length-done,allUnknown=unknown&&!known.length;
     const range=`${shortMonthDay(days[0])} – ${shortMonthDay(days[days.length-1])}`;
-    return `<div class="bd-day-brief"><div><p>最近七天 · ${range}</p><h2>${allUnknown?'正在核查完成状态':pending?`${pending} 件事，逐一完成`:known.length?'这七天的安排，已完成':'留一点空白，给这七天'}</h2><span>${allUnknown?'待核查记录未计入完成进度':known.length?`已完成 ${done} / ${known.length} 项`:'近七天还没有安排'}</span></div><div class="bd-day-completion" aria-label="${allUnknown?'完成状态待核查':`完成率 ${known.length?Math.round(done/known.length*100):0}%`}"><span>${allUnknown?'—':`${known.length?Math.round(done/known.length*100):0}<small>%</small>`}</span><span>${allUnknown?'待核查':'完成进度'}</span></div></div>${unknown?'<p class="bd-quiet bd-day-undated">部分系列执行状态待核查，未计入完成进度。</p>':''}${items.some(item=>Number(item.task.haveNoTime)===1)?'<p class="bd-quiet bd-day-undated">未安排日期的待办不计入近七天，可在全部待办安排日期。</p>':''}${taskGroups(chosen)}`;
+    const overdueSection=overdue.length?`<section class="bd-task-group bd-task-group--overdue"><header><h2>已过期 <span>${overdue.length}</span></h2></header>${overdue.map(taskRow).join('')}</section>`:'';
+    return `<div class="bd-day-brief"><div><p>未来七天 · ${range}</p><h2>${allUnknown?'正在核查完成状态':pending?`${pending} 件事，逐一完成`:known.length?'这七天的安排，已完成':'留一点空白，给这七天'}</h2><span>${allUnknown?'待核查记录未计入完成进度':known.length?`已完成 ${done} / ${known.length} 项`:'近七天还没有安排'}</span></div><div class="bd-day-completion" aria-label="${allUnknown?'完成状态待核查':`完成率 ${known.length?Math.round(done/known.length*100):0}%`}"><span>${allUnknown?'—':`${known.length?Math.round(done/known.length*100):0}<small>%</small>`}</span><span>${allUnknown?'待核查':'完成进度'}</span></div></div>${unknown?'<p class="bd-quiet bd-day-undated">部分系列执行状态待核查，未计入完成进度。</p>':''}${items.some(item=>Number(item.task.haveNoTime)===1)?'<p class="bd-quiet bd-day-undated">未安排日期的待办不计入未来七天，可在全部待办安排日期。</p>':''}${overdueSection}${taskGroups(chosen)}`;
   }
   function calendar(items) {
     const [year,mon]=month.split('-').map(Number), first=new Date(year,mon-1,1), offset=(first.getDay()+6)%7;

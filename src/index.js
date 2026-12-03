@@ -45,8 +45,12 @@ export default class BiandanCompanion extends Plugin{
     const plugin=this;
     if(this.isMobile){
       this.mobilePage=createMobilePage({Dialog,mount:model=>this.mount(model),unmount:model=>{this.controllers.get(model)?.dispose();this.controllers.delete(model);},canClose:model=>!this.sync.getState().writing&&!this.controllers.get(model)?.isInteracting?.(),onBlocked:()=>showMessage('请先保存或取消当前编辑、授权或核查操作，再关闭便单页面。')});
-    }else this.addTab({type:'companion',init(){plugin.mount(this);},destroy(){plugin.controllers.get(this)?.dispose();plugin.controllers.delete(this);}});
-    this.addTopBar({icon:'iconBiandanCompanion',title:'便单伴侣 · 第三方',callback:()=>this.open()});
+      this.addTopBar({icon:'iconBiandanCompanion',title:'便单伴侣 · 第三方',callback:()=>this.open()});
+    }else{
+      this.addTab({type:'companion',init(){plugin.mount(this);},destroy(){plugin.controllers.get(this)?.dispose();plugin.controllers.delete(this);}});
+      this.addDock({config:{position:'LeftTop',size:{width:0,height:0},icon:'iconBiandanCompanion',title:'便单伴侣 · 第三方',index:0,show:false},data:null,type:'entry',init(){plugin.open();}});
+      this.installDockLauncher();
+    }
     this.addCommand({langKey:'openBiandan',langText:'打开便单伴侣',hotkey:'',callback:()=>this.open()});
     this.setting=new Setting({width:'min(600px,90vw)'});
     this.setting.addItem({title:'便单云端连接',description:this.isMobile?'第三方客户端移动候选版。在系统浏览器授权后，将最终本机回调地址粘回插件。授权加密保存在当前设备的 WebView 中，不与桌面共享；清除应用数据后需要重新连接。':'第三方客户端。授权在华为页面完成，刷新凭据经系统加密后保存在当前设备。无需另启MCP服务。',createActionElement:()=>{const button=document.createElement('button');button.className='b3-button';button.textContent='打开便单伴侣';button.onclick=()=>this.open();return button;}});
@@ -75,7 +79,30 @@ export default class BiandanCompanion extends Plugin{
     }});
     this.setting.addItem({title:'断开连接',description:'清除本机保存的授权，不删除云端任务。',createActionElement:()=>{const button=document.createElement('button');button.className='b3-button b3-button--outline';button.textContent='清除本机授权';button.onclick=async()=>{try{if(this.sync.getState().writing)throw new Error('请等待当前保存结束后再断开连接');this.sync.reset();await this.auth.disconnect();}catch(e){showMessage(e.message);}};return button;}});
   }
-  open(){if(this.isMobile)return this.mobilePage?.open();return openTab({app:this.app,custom:{id:this.name+'companion',icon:'iconBiandanCompanion',title:'便单伴侣',data:{}}});}
+  open(){
+    if(this.isMobile)return this.mobilePage?.open();
+    this.collapseSidebars();
+    return openTab({app:this.app,custom:{id:this.name+'companion',icon:'iconBiandanCompanion',title:'便单伴侣',data:{}}});
+  }
+  collapseSidebars(){
+    try{
+      const layout=window.siyuan?.layout;
+      layout?.leftDock?.togglePanel?.(false);
+      layout?.rightDock?.togglePanel?.(false);
+    }catch{/* 折叠侧边栏失败时不影响打开 */}
+  }
+  installDockLauncher(){
+    if(this.dockLauncherHandler)return;
+    const type=this.name+'entry';
+    // 左栏图标仅作为入口：拦截点击，打开全宽标签并折叠侧边栏，而不是展开空白停靠面板。
+    this.dockLauncherHandler=event=>{
+      const cell=event.target?.closest?.('.dock__item');
+      if(!cell||cell.getAttribute('data-type')!==type)return;
+      event.preventDefault();event.stopImmediatePropagation();
+      this.open();
+    };
+    document.addEventListener('click',this.dockLauncherHandler,true);
+  }
   mount(model){
     if(this.dead)return;
     const assertWrite=()=>{if(this.dead)throw new Error('插件已关闭');if(window.siyuan?.config?.readonly)throw new Error('当前工作区为只读');if(this.sync.getState().writing)throw new Error('另一便单页面正在保存，请稍后再操作');};
@@ -132,5 +159,5 @@ export default class BiandanCompanion extends Plugin{
     this.controllers.set(model,controller);
   }
   onDataChanged(){}
-  onunload(){this.dead=true;this.mobilePage?.dispose();this.sync?.dispose();document.removeEventListener('visibilitychange',this.onVisibilityChange);for(const c of this.controllers.values())c.dispose();this.controllers.clear();this.auth?.dispose();}
+  onunload(){this.dead=true;this.mobilePage?.dispose();this.sync?.dispose();document.removeEventListener('visibilitychange',this.onVisibilityChange);document.removeEventListener('click',this.dockLauncherHandler,true);this.dockLauncherHandler=null;for(const c of this.controllers.values())c.dispose();this.controllers.clear();this.auth?.dispose();}
 }
