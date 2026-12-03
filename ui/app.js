@@ -53,7 +53,7 @@ export function mountBiandanApp(host, options = {}) {
   const authorization=mountAuthorizationPrompt(root,{...options,onConnected:()=>refresh(),onError:()=>notify('授权尚未完成，请重新打开授权页后重试。',true)});
   let snapshot = emptySnapshot(), ready = false, disposed = false, loading = false, stale = false, syncing=false,viewUpdatePending=false;
   let generation = 0, view = 'day', listFilter = 'all', selectedDate = today(), month = today().slice(0,7);
-  let writeBusy = false, editorOpen = false, feedbackMessage = '', statusFilter='pending';
+  let writeBusy = false, editorOpen = false, feedbackMessage = '', statusFilter='pending', feedbackTimer=null;
   let editorTarget=null,deletePreview=null,editorGeneration=0,draggingId='',focusBeforeEditor=null,editorDirty=false;
   let batchMode=false,batchSelection=new Set(),batchState=null,batchAbort=null,deleteRequestOptions={};
   let attachmentDraft=null,attachmentInvalid=false,nativeAttachmentCount=0,uploadAbort=null,uploading=false,attachmentPreviewKey='',previewFocus=null;
@@ -168,6 +168,8 @@ export function mountBiandanApp(host, options = {}) {
     feedback.textContent = message;
     feedback.hidden = !message;
     feedback.dataset.error = String(error);
+    if(feedbackTimer){clearTimeout(feedbackTimer);feedbackTimer=null;}
+    if(message)feedbackTimer=win.setTimeout(()=>{feedbackTimer=null;feedback.hidden=true;},3000);
   }
   function authenticationRequired(error) {
     return error?.code==='AUTH_REQUIRED'||error?.code==='reauthorization_required';
