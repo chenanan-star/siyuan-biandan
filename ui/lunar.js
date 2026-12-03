@@ -9,30 +9,33 @@ function parseDateKey(dateKey) {
 }
 
 /**
- * Lunar (阴历) label for a solar date key (YYYY-MM-DD).
- * Returns the lunar festival name when the day is one, otherwise the lunar
- * month name on 初一 (e.g. 正月 / 闰二月) or the lunar day name (初二…三十).
- * @returns {{text: string, festival: boolean}}
+ * Lunar (阴历) / solar-term (节气) label for a solar date key (YYYY-MM-DD).
+ * Priority: lunar festival name, then the 24 solar term on that day, then the
+ * lunar month name on 初一 (e.g. 正月 / 闰二月), otherwise the lunar day name.
+ * @returns {{text: string, festival: boolean, term: boolean}}
  */
 export function lunarLabel(dateKey) {
   const cached = cache.get(dateKey);
   if (cached) return cached;
-  let info = {text: '', festival: false};
+  let info = {text: '', festival: false, term: false};
   const parts = parseDateKey(dateKey);
   if (parts) {
     try {
       const day = lunar.Solar.fromYmd(parts[0], parts[1], parts[2]).getLunar();
       const festivals = day.getFestivals();
+      const solarTerm = day.getJieQi();
       if (festivals && festivals.length) {
-        info = {text: festivals[0], festival: true};
+        info = {text: festivals[0], festival: true, term: false};
+      } else if (solarTerm) {
+        info = {text: solarTerm, festival: false, term: true};
       } else {
         const dayName = day.getDayInChinese();
         info = dayName === '初一'
-          ? {text: day.getMonthInChinese() + '月', festival: false}
-          : {text: dayName, festival: false};
+          ? {text: day.getMonthInChinese() + '月', festival: false, term: false}
+          : {text: dayName, festival: false, term: false};
       }
     } catch {
-      info = {text: '', festival: false};
+      info = {text: '', festival: false, term: false};
     }
   }
   cache.set(dateKey, info);
