@@ -31,6 +31,10 @@ only resized and encoded to meet the marketplace file requirements; it is not a
 new artistic interpretation or a claim of official affiliation. This artwork is
 not relicensed under MIT.
 
+## Runtime dependency
+
+- lunar-javascript 1.7.8, 6tail: MIT; bundled to render Chinese lunar (阴历) dates and lunar festivals in the calendar view.
+
 ## Development dependencies
 
 - SiYuan plugin SDK (`siyuan` 1.2.9): MIT; the runtime API is provided by SiYuan.
@@ -46,3 +50,4 @@ runtime bundle does not include the fflate validator or a third-party font.
 - [SiYuan plugin SDK](https://github.com/siyuan-note/petal)
 - [Vite](https://github.com/vitejs/vite)
 - [fflate](https://github.com/101arrowz/fflate)
+- [lunar-javascript](https://github.com/6tail/lunar-javascript)

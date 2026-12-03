@@ -17,5 +17,8 @@
     "fflate": "0.8.2",
     "siyuan": "1.2.9",
     "vite": "6.4.5"
+  },
+  "dependencies": {
+    "lunar-javascript": "^1.7.8"
   }
 }

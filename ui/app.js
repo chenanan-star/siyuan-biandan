@@ -1,4 +1,5 @@
 import {icon} from './icons.js';
+import {lunarLabel} from './lunar.js';
 import {mountAdaptiveShell} from './mobile-shell.js';
 import {mountAuthorizationPrompt} from './authorization-prompt.js';
 import {checkedBatchPreview,checkedBatchResult,scopeControls,previewHTML as batchPreviewHTML,resultHTML as batchResultHTML} from './batch-delete-view.js';
@@ -257,8 +258,8 @@ export function mountBiandanApp(host, options = {}) {
     const start=new Date(year,mon-1,1-offset);
     const cells=Array.from({length:42},(_,index)=>{
       const date=new Date(start);date.setDate(start.getDate()+index);const key=dateText(date), dayItems=items.filter(item=>Number(item.task.haveNoTime)!==1&&onDate(item,key));
-      const unknown=dayItems.some(item=>item.stateLocked);
-      return `<button type="button" class="bd-calendar__day ${date.getMonth()!==mon-1?'bd-calendar__day--outside':''} ${key===today()?'bd-calendar__day--today':''}" data-date="${key}" tabindex="${selectedDate===key?'0':'-1'}" aria-pressed="${selectedDate===key}" aria-label="${key}，${dayItems.length}项待办"><span>${date.getDate()}</span><span class="bd-calendar__previews">${dayItems.slice(0,2).map(item=>`<span class="${item.done&&!item.stateLocked?'is-done':''}" title="${escape(item.title)}">${escape(item.title)}</span>`).join('')}</span>${dayItems.length?`<small>${unknown?'含待核查':`${dayItems.filter(item=>!item.done).length} 未完成`}</small>`:''}</button>`;
+      const unknown=dayItems.some(item=>item.stateLocked);const lunar=lunarLabel(key);
+      return `<button type="button" class="bd-calendar__day ${date.getMonth()!==mon-1?'bd-calendar__day--outside':''} ${key===today()?'bd-calendar__day--today':''}" data-date="${key}" tabindex="${selectedDate===key?'0':'-1'}" aria-pressed="${selectedDate===key}" aria-label="${key}${lunar.text?' '+escape(lunar.text):''}，${dayItems.length}项待办"><span>${date.getDate()}</span><span class="bd-calendar__lunar${lunar.festival?' is-festival':''}">${escape(lunar.text)}</span><span class="bd-calendar__previews">${dayItems.slice(0,2).map(item=>`<span class="${item.done&&!item.stateLocked?'is-done':''}" title="${escape(item.title)}">${escape(item.title)}</span>`).join('')}</span>${dayItems.length?`<small>${unknown?'含待核查':`${dayItems.filter(item=>!item.done).length} 未完成`}</small>`:''}</button>`;
     });
     return `<section class="bd-calendar"><header><h2>${year}<span> / </span>${String(mon).padStart(2,'0')}</h2><div><button data-action="month-prev" aria-label="上个月">${icon('arrow')}</button><button data-action="today">今天</button><button data-action="month-next" aria-label="下个月">${icon('arrow')}</button></div></header><div class="bd-calendar__week">${['一','二','三','四','五','六','日'].map(day=>`<span>周${day}</span>`).join('')}</div><div class="bd-calendar__grid">${cells.join('')}</div></section><section class="bd-day-agenda"><h2>${escape(selectedDate)} 的安排</h2>${taskGroups(items.filter(item=>Number(item.task.haveNoTime)!==1&&onDate(item,selectedDate)))}</section>`;
   }
