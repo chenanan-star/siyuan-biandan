@@ -1,10 +1,11 @@
 import {icon} from './icons.js';
-import {lunarLabel} from './lunar.js';
+import {lunarLabel,lunarDateLabel} from './lunar.js';
 import {mountAdaptiveShell} from './mobile-shell.js';
 import {mountAuthorizationPrompt} from './authorization-prompt.js';
 import {checkedBatchPreview,checkedBatchResult,scopeControls,previewHTML as batchPreviewHTML,resultHTML as batchResultHTML} from './batch-delete-view.js';
 import {brandIcon} from './brand.js';
 import {businessID,decodeContent} from '../src/model.js';
+import {parseTaskText} from '../src/parse-task-text.js';
 import {ATTACHMENT_ACCEPT,MAX_ATTACHMENT_COUNT,MAX_ATTACHMENT_BYTES,parseManagedAttachments,getSiyuanAssetURL} from '../src/attachments.js';
 import {renderSafeMarkdown} from './markdown.js';
 import {reconcileHTML} from './reconcile.js';
@@ -17,7 +18,7 @@ const attrs = record => record?.attributes || record || {};
 const id = businessID;
 const dateText = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 const today = () => dateText(new Date());
-const navigation = [['day','今日','sun'],['all','全部待办','list'],['calendar','日历','calendar'],['quadrant','四象限','grid'],['habits','习惯打卡','habit'],['focus','专注','timer']];
+const navigation = [['day','今日','sun'],['week','最近一周','recent'],['all','全部待办','list'],['calendar','日历','calendar'],['quadrant','四象限','grid'],['habits','习惯打卡','habit'],['focus','专注','timer']];
 const emptySnapshot = () => ({tasks:[],occurrences:[],lists:[],focus:[]});
 const quadrantDefinitions=[['重要且紧急','1:1','red'],['重要不紧急','1:0','amber'],['紧急不重要','0:1','blue'],['不重要且不紧急','0:0','green']];
 const palette=['#84734b','#d84b43','#df8429','#c79c18','#5a9a58','#319a91','#479bc0','#5474be','#a06ab0','#b46c67','#bb8b55','#ae9b4e','#7a9c73','#5d9c94','#729cb1','#7b8eb5','#9d83ab','#ad7772','#b6966e','#aaa06b','#8d9f82','#7c9c95','#829fa9','#909bb2','#a18eaa'];
@@ -253,6 +254,21 @@ export function mountBiandanApp(host, options = {}) {
     const known=chosen.filter(item=>!item.stateLocked),unknown=chosen.length-known.length,done=known.filter(item=>item.done).length,pending=known.length-done,allUnknown=unknown&&!known.length;
     return `<div class="bd-day-brief"><div><p>今天，按自己的节奏来</p><h2>${allUnknown?'正在核查今日完成状态':pending ? `${pending} 件事，逐一完成` : known.length ? '今天的安排，已完成' : '留一点空白，给今天'}</h2><span>${allUnknown?'待核查记录未计入完成进度':known.length?`已完成 ${done} / ${known.length} 项`:'可以从一件小事开始'}</span></div><div class="bd-day-completion" aria-label="${allUnknown?'完成状态待核查':`完成率 ${known.length?Math.round(done/known.length*100):0}%`}"><span>${allUnknown?'—':`${known.length?Math.round(done/known.length*100):0}<small>%</small>`}</span><span>${allUnknown?'待核查':'完成进度'}</span></div></div>${unknown?'<p class="bd-quiet bd-day-undated">部分系列执行状态待核查，未计入完成进度。</p>':''}${items.some(item=>Number(item.task.haveNoTime)===1)?'<p class="bd-quiet bd-day-undated">未安排日期的待办不计入今日，可在全部待办安排日期。</p>':''}${taskGroups(chosen)}`;
   }
+  function recentDays(){
+    const base=new Date(today()+'T12:00:00'),days=[];
+    for(let i=6;i>=0;i--){const d=new Date(base);d.setDate(base.getDate()-i);days.push(dateText(d));}
+    return days;
+  }
+  function shortMonthDay(key){const parts=String(key).split('-');return parts.length===3?`${Number(parts[1])}月${Number(parts[2])}日`:String(key);}
+  function taskStartsAt(item){const date=normalizeDate(item.instance.startTime)||normalizeDate(item.task.startTime)||'';const time=item.instance.validStartTime||item.task.validStartTime||'';return `${date} ${time}`;}
+  function weekView(items){
+    const days=recentDays();
+    const chosen=items.filter(item=>Number(item.task.haveNoTime)!==1&&days.some(key=>onDate(item,key)))
+      .sort((a,b)=>taskStartsAt(a).localeCompare(taskStartsAt(b)));
+    const known=chosen.filter(item=>!item.stateLocked),unknown=chosen.length-known.length,done=known.filter(item=>item.done).length,pending=known.length-done,allUnknown=unknown&&!known.length;
+    const range=`${shortMonthDay(days[0])} – ${shortMonthDay(days[days.length-1])}`;
+    return `<div class="bd-day-brief"><div><p>最近七天 · ${range}</p><h2>${allUnknown?'正在核查完成状态':pending?`${pending} 件事，逐一完成`:known.length?'这七天的安排，已完成':'留一点空白，给这七天'}</h2><span>${allUnknown?'待核查记录未计入完成进度':known.length?`已完成 ${done} / ${known.length} 项`:'近七天还没有安排'}</span></div><div class="bd-day-completion" aria-label="${allUnknown?'完成状态待核查':`完成率 ${known.length?Math.round(done/known.length*100):0}%`}"><span>${allUnknown?'—':`${known.length?Math.round(done/known.length*100):0}<small>%</small>`}</span><span>${allUnknown?'待核查':'完成进度'}</span></div></div>${unknown?'<p class="bd-quiet bd-day-undated">部分系列执行状态待核查，未计入完成进度。</p>':''}${items.some(item=>Number(item.task.haveNoTime)===1)?'<p class="bd-quiet bd-day-undated">未安排日期的待办不计入近七天，可在全部待办安排日期。</p>':''}${taskGroups(chosen)}`;
+  }
   function calendar(items) {
     const [year,mon]=month.split('-').map(Number), first=new Date(year,mon-1,1), offset=(first.getDay()+6)%7;
     const start=new Date(year,mon-1,1-offset);
@@ -281,12 +297,18 @@ export function mountBiandanApp(host, options = {}) {
     if(disposed)return;
     renderNavigation();controls();
     root.querySelector('h1').textContent=titleForView();
-    const displayDate=view==='day'?today():selectedDate;
-    root.querySelector('.bd-top__date').textContent=new Date(displayDate+'T12:00:00').toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+    paintDateHeader();
     if(!ready){reconcileHTML(body,welcome());controls();return;}
     const items=selectedEntries();
-    reconcileHTML(body,view==='day'?daily(items):view==='calendar'?calendar(items):view==='quadrant'?quadrants(items):view==='habits'?habits(items):view==='focus'?focus(items):allTasks(items));
+    reconcileHTML(body,view==='day'?daily(items):view==='week'?weekView(items):view==='calendar'?calendar(items):view==='quadrant'?quadrants(items):view==='habits'?habits(items):view==='focus'?focus(items):allTasks(items));
     controls();updateEditorSeriesLock();
+  }
+  function paintDateHeader(){
+    const el=root.querySelector('.bd-top__date');if(!el)return;
+    const displayDate=(view==='day'||view==='week')?today():selectedDate;
+    const solar=new Date(displayDate+'T12:00:00').toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+    const lunar=lunarDateLabel(displayDate);
+    el.innerHTML=`<span class="bd-top__seg bd-top__solar">${escape(solar)}</span>${lunar?`<span class="bd-top__seg bd-top__lunar">${escape(lunar)}</span>`:''}`;
   }
   const validSnapshot=result=>result&&['tasks','occurrences','lists','focus'].every(key=>Array.isArray(result[key]));
   function applySnapshot(result,{clearFeedback=false}={}) {
@@ -438,12 +460,53 @@ export function mountBiandanApp(host, options = {}) {
   }
   function scheduleFields(item) {
     const task=item?.task||{},instance=item?.instance||{},repeating=Number(task.isLoop)>0||Number(task.loopSet)>0;
-    const defaultDate=view==='day'?today():selectedDate;
+    const defaultDate=(view==='day'||view==='week')?today():selectedDate;
     const noTime=Number(task.haveNoTime)===1,start=noTime?defaultDate:normalizeDate(instance.startTime)||normalizeDate(task.startTime)||defaultDate,end=noTime?defaultDate:normalizeDate(instance.endTime)||normalizeDate(task.endTime)||start;
     if(item&&repeating)return `<p class="bd-form-hint">重复排期保持不变。名称等属性按整个系列保存；子计划结构修改须先预览并确认整个系列。<br>当前安排：${noTime?'未安排日期':escape(start+' 至 '+end)}</p>`;
     const startTime=String(instance.validStartTime||task.validStartTime||'00:00:00'),endTime=String(instance.validEndTime||task.validEndTime||'23:59:59');
     const allDay=!item||noTime||startTime==='00:00:00'&&endTime==='23:59:59';
     return `<label class="bd-checkbox"><input type="checkbox" name="noTime" ${noTime?'checked':''}>待安排：暂不安排日期</label><div class="bd-form-row"><label>开始日期<input name="startDate" type="date" value="${escape(start)}" required ${noTime?'disabled':''}></label><label>结束日期<input name="endDate" type="date" value="${escape(end)}" required ${noTime?'disabled':''}></label></div><label class="bd-checkbox"><input type="checkbox" name="allDay" ${allDay?'checked':''} ${noTime?'disabled':''}>全天</label><div class="bd-form-row"><label>开始时间<input name="startTime" type="time" value="${escape(item?startTime.slice(0,5):'09:00')}" ${noTime||allDay?'disabled':''}></label><label>结束时间<input name="endTime" type="time" value="${escape(item?endTime.slice(0,5):'10:00')}" ${noTime||allDay?'disabled':''}></label></div>`;
+  }
+  function syncScheduleFields(form){
+    const noTime=Boolean(form.querySelector('[name="noTime"]')?.checked),allDay=Boolean(form.querySelector('[name="allDay"]')?.checked);
+    for(const name of ['startDate','endDate']){const field=form.querySelector(`[name="${name}"]`);if(field)field.disabled=noTime;}
+    const allDayField=form.querySelector('[name="allDay"]');if(allDayField)allDayField.disabled=noTime;
+    for(const name of ['startTime','endTime']){const field=form.querySelector(`[name="${name}"]`);if(field)field.disabled=noTime||allDay;}
+  }
+  function autoFillFromTitle(input){
+    const form=input.closest('form[data-form]');if(!form)return;
+    const kind=form.dataset.form;if(kind!=='task'&&kind!=='edit-task')return;
+    const hint=form.querySelector('[data-time-hint]');
+    const parsed=parseTaskText(input.value);
+    if(!parsed.found){if(hint){hint.hidden=true;hint.replaceChildren();}return;}
+    const isNew=kind==='task';
+    const field=name=>form.querySelector(`[name="${name}"]`);
+    const startInput=field('startDate');
+    const keepDate=parsed.onlyTime&&startInput&&startInput.value;
+    const noTimeBox=field('noTime');if(noTimeBox&&(parsed.start||parsed.stm))noTimeBox.checked=false;
+    const allDayBox=field('allDay');if(allDayBox&&parsed.stm)allDayBox.checked=false;
+    const fillIf=(name,value)=>{if(!value)return;const el=field(name);if(el&&(isNew||!el.value))el.value=value;};
+    if(!keepDate){fillIf('startDate',parsed.start);fillIf('endDate',parsed.end);}
+    if(parsed.stm)fillIf('startTime',parsed.stm.slice(0,5));
+    if(parsed.etm)fillIf('endTime',parsed.etm.slice(0,5));
+    syncScheduleFields(form);
+    if(hint){
+      const canStrip=parsed.cleanTitle&&parsed.cleanTitle!==String(input.value).trim();
+      hint.hidden=false;
+      hint.dataset.cleanTitle=canStrip?parsed.cleanTitle:'';
+      hint.innerHTML=`<span class="bd-time-hint__label">已识别</span><span class="bd-time-hint__chip">🕒 ${escape(parsed.desc)}</span>${canStrip?'<span class="bd-time-hint__note">离开输入框后自动移出标题</span>':''}`;
+    }
+  }
+  function stripTimeFromTitle(input){
+    const form=input?.closest?.('form[data-form]');if(!form||form.dataset.form!=='task')return;
+    const parsed=parseTaskText(input.value);
+    if(!parsed.found)return;
+    const clean=parsed.cleanTitle;
+    if(clean&&clean!==input.value&&clean.trim()){input.value=clean;autoFillFromTitle(input);}
+  }
+  function focusout(event){
+    const target=event.target;
+    if(target&&target.name==='title')stripTimeFromTitle(target);
   }
   function prepareSubplans(item) {
     const state=item?subplanState(item):{subtasks:[],completed:[],canEdit:true,canToggle:false,reason:''};
@@ -608,7 +671,7 @@ export function mountBiandanApp(host, options = {}) {
     const title=isList?task.favoritesName:target?.title,remark=editing&&!isList?remarkOf(task):'';
     if(!isList){const content=decodeContent(task.taskContent),managed=parseManagedAttachments(content.remark);attachmentInvalid=Boolean(managed.invalid);nativeAttachmentCount=content.attachments.length;attachmentDraft=createAttachmentDraft(attachmentInvalid?[]:managed.attachments,{urlAPI:win.URL||globalThis.URL});}
     const quadrant=`${Number(task.isImportant)===1?1:0}:${Number(task.isUrgency)===1?1:0}`;
-    editor.insertAdjacentHTML('beforeend',`<form data-form="${editing?'edit-':''}${kind}"><label>名称<input name="title" required maxlength="${isList?200:500}" value="${escape(title||'')}" placeholder="${isList?'例如：工作计划':'记下下一步要做的事'}"></label>${isList?colorOptions(Number(task.favoritesColor||0)%100):`<label>待办单<select name="listId"><option value="1">未分类</option>${lists.map(list=>`<option value="${escape(id(list.id3))}" ${id(list.id3)===listId?'selected':''}>${escape(list.favoritesName||'未命名清单')}</option>`).join('')}</select></label><label>备注 · 支持 Markdown<textarea name="content" rows="6" maxlength="20000" placeholder="用 Markdown 记录说明、步骤与链接…">${escape(remark)}</textarea></label><details class="bd-note-preview" ${remark?'open':''}><summary>备注预览</summary><div class="bd-markdown" data-note-preview>${renderSafeMarkdown(doc,remark,options.renderMarkdown)}</div></details>${scheduleFields(editing?target:null)}<div class="bd-form-row"><label class="bd-checkbox"><input type="checkbox" name="important" ${Number(task.isImportant)===1?'checked':''}>重要</label><label class="bd-checkbox"><input type="checkbox" name="urgent" ${Number(task.isUrgency)===1?'checked':''}>紧急</label></div>${editing?`<label>移动至象限<select name="quadrant">${quadrantDefinitions.map(([label,key])=>`<option value="${key}" ${quadrant===key?'selected':''}>${label}</option>`).join('')}</select></label>`:''}`}<p class="bd-form-error" role="alert" hidden></p><footer>${editing?`<button type="button" class="bd-danger-text" data-action="${isList?'delete-list':'delete-task'}" ${isList?`data-list-id="${escape(id(task.id3))}"`:`data-id="${escape(target.id)}"`}>${icon('trash')}删除${isList?'待办单':'待办'}</button>`:''}<button type="button" data-action="close-editor">取消</button><button class="bd-primary" type="submit">${isList?(editing?'保存待办单':'创建待办单'):'保存待办'}</button></footer></form>`);
+    editor.insertAdjacentHTML('beforeend',`<form data-form="${editing?'edit-':''}${kind}"><label>名称<input name="title" required maxlength="${isList?200:500}" value="${escape(title||'')}" placeholder="${isList?'例如：工作计划':'记下下一步要做的事'}"></label>${isList?colorOptions(Number(task.favoritesColor||0)%100):`<p class="bd-time-hint" data-time-hint hidden></p><label>待办单<select name="listId"><option value="1">未分类</option>${lists.map(list=>`<option value="${escape(id(list.id3))}" ${id(list.id3)===listId?'selected':''}>${escape(list.favoritesName||'未命名清单')}</option>`).join('')}</select></label><label>备注 · 支持 Markdown<textarea name="content" rows="6" maxlength="20000" placeholder="用 Markdown 记录说明、步骤与链接…">${escape(remark)}</textarea></label><details class="bd-note-preview" ${remark?'open':''}><summary>备注预览</summary><div class="bd-markdown" data-note-preview>${renderSafeMarkdown(doc,remark,options.renderMarkdown)}</div></details>${scheduleFields(editing?target:null)}<div class="bd-form-row"><label class="bd-checkbox"><input type="checkbox" name="important" ${Number(task.isImportant)===1?'checked':''}>重要</label><label class="bd-checkbox"><input type="checkbox" name="urgent" ${Number(task.isUrgency)===1?'checked':''}>紧急</label></div>${editing?`<label>移动至象限<select name="quadrant">${quadrantDefinitions.map(([label,key])=>`<option value="${key}" ${quadrant===key?'selected':''}>${label}</option>`).join('')}</select></label>`:''}`}<p class="bd-form-error" role="alert" hidden></p><footer>${editing?`<button type="button" class="bd-danger-text" data-action="${isList?'delete-list':'delete-task'}" ${isList?`data-list-id="${escape(id(task.id3))}"`:`data-id="${escape(target.id)}"`}>${icon('trash')}删除${isList?'待办单':'待办'}</button>`:''}<button type="button" data-action="close-editor">取消</button><button class="bd-primary" type="submit">${isList?(editing?'保存待办单':'创建待办单'):'保存待办'}</button></footer></form>`);
     if(!isList){const textarea=editor.querySelector('[name="content"]');if(attachmentInvalid)textarea.readOnly=true;textarea.closest('label').insertAdjacentHTML('afterend',prepareSubplans(editing?target:null)+attachmentSection());renderSubplanDraft();renderAttachments();updateEditorSeriesLock();}
     editor.querySelector('input')?.focus();
   }
@@ -686,7 +749,8 @@ export function mountBiandanApp(host, options = {}) {
       operation=kind==='delete-list'?()=>invoke('onDeleteList',target.record,{expectedVersion:target.record.version,preview:plan,taskAction:'move_to_default'}):()=>invoke('onDeleteTask',target.record,target.item.record,{expectedTaskVersion:target.record.version,expectedOccurrenceVersion:target.item.record.version,preview:plan,...scopeOptions});
       success=kind==='delete-list'?'待办单已删除，原任务已移到未分类':'本条待办已删除';
     }else{
-      const title=String(values.get('title')||'').trim();if(!title)return;
+      let title=String(values.get('title')||'').trim();if(!title)return;
+      if(kind==='task'){const parsedTitle=parseTaskText(title);if(parsedTitle.found&&parsedTitle.cleanTitle&&parsedTitle.cleanTitle.trim())title=parsedTitle.cleanTitle.trim();}
       if(kind==='list'||kind==='edit-list'){
         const color=Number(values.get('color')||0);operation=kind==='list'?()=>invoke('onCreateList',title,{color}):()=>invoke('onEditList',target.record,{name:title,color},{expectedVersion:target.record.version});success=kind==='list'?'待办单已创建':'待办单已保存';
       }else{
@@ -728,6 +792,7 @@ export function mountBiandanApp(host, options = {}) {
     if(button.dataset.list){if(!leaveBatchPreview())return;clearBatchSelection();listFilter=button.dataset.list;adaptive.closeDrawer();render();return;}
     if(button.dataset.date){selectedDate=button.dataset.date;month=selectedDate.slice(0,7);render();return;}
     const action=button.dataset.action;
+    if(action==='strip-time'){const box=button.closest('[data-time-hint]'),f=button.closest('form'),titleInput=f?.querySelector('[name="title"]');if(box&&titleInput){titleInput.value=box.dataset.cleanTitle||titleInput.value;autoFillFromTitle(titleInput);titleInput.focus();}return;}
     if((writeBusy||viewUpdatePending||seriesPreview)&&['new-task','new-list','edit-task','edit-list','delete-task','delete-list','complete','complete-subplan','move-task','add-subplan','remove-subplan'].includes(action)||writeBusy&&['close-editor','refresh'].includes(action))return;
     if(writeBusy&&action?.startsWith('focus-'))return;
     if(focusRecordLocked()&&['focus-toggle','focus-reset'].includes(action)){notify('请先完成本次专注记录的保存或核查，再开始下一次。',true);return;}
@@ -851,6 +916,7 @@ export function mountBiandanApp(host, options = {}) {
     if(editor.contains(event.target))editorDirty=true;
     if(event.target.name==='subplan-name'&&subplanDraft?.canEdit){const item=subplanDraft.items.find(item=>item.key===event.target.dataset.subplanKey);if(item)item.title=event.target.value;subplanError('');}
     if(event.target.name==='content'){const preview=editor.querySelector('[data-note-preview]');if(preview)preview.innerHTML=renderSafeMarkdown(doc,event.target.value,options.renderMarkdown);}
+    if(event.target.name==='title'&&editorOpen)autoFillFromTitle(event.target);
   }
   function keydown(event) {
     activity();
@@ -917,7 +983,7 @@ export function mountBiandanApp(host, options = {}) {
   }
   const interval=win.setInterval(tick,500);
   function activity(){options.noteActivity?.();}
-  const listeners={click,submit,change,input,keydown,paste,toggle,pointerdown:activity,scroll:activity,dragstart:dragStart,dragover:dragOver,dragleave:dragLeave,drop,dragend:dragEnd};
+  const listeners={click,submit,change,input,focusout,keydown,paste,toggle,pointerdown:activity,scroll:activity,dragstart:dragStart,dragover:dragOver,dragleave:dragLeave,drop,dragend:dragEnd};
   for(const [name,listener]of Object.entries(listeners))root.addEventListener(name,listener,name==='scroll'||name==='toggle');
   render();
   const unsubscribe=typeof options.subscribeSnapshots==='function'?options.subscribeSnapshots(receiveSnapshot):null;
